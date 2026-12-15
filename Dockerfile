@@ -1,11 +1,11 @@
 # Synapse, pinned to an exact release and its multi-arch index digest. Bump
 # both together, deliberately, after CI passes.
-FROM docker.io/matrixdotorg/synapse:v1.164.2@sha256:f0df87cff259872637b4b5e5174b9977e5e3046dd421505407803b5e45c5f842
+FROM docker.io/matrixdotorg/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
 
 # Pin the bundled web client (Cinny) version so builds are reproducible.
-ARG CINNY_VERSION=v4.12.3
+ARG CINNY_VERSION=v4.12.8
 # sha256 of cinny-${CINNY_VERSION}.tar.gz (GitHub release asset digest).
-ARG CINNY_SHA256=dcfb3ceb17a3158367415f39dd90ca5f0b4ba5568bf3376285f49d27f39661b8
+ARG CINNY_SHA256=70784a4d52b83183b30e79d5cf40cf8c7ce973bf4181cacfa361d8633bb619b5
 
 # The Synapse image is Debian-based, so apt works fine.
 # Install Caddy for Host header rewriting (the OpenHost router strips Host
