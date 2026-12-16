@@ -343,10 +343,10 @@ PYEOF
     #     sub-path (e.g. /inbox, a room URL) also boots session-less and would
     #     otherwise land on Cinny's own (dead-end, custom-homeservers-disabled)
     #     login screen.
-    #   * Has a session AND on "/" -> ask the app where to land and, if that's the
-    #     community space (not "/"), redirect there so opening the app (e.g. via
-    #     the OpenHost dashboard link) lands onto the space lobby instead of
-    #     Cinny's empty Home view. This fires on every full-page load of "/", not
+    #   * Has a session AND on "/" -> ask the app where to land and redirect
+    #     there: the community space lobby when joined, so opening the app (e.g.
+    #     via the OpenHost dashboard link) lands onto the space instead of
+    #     Cinny's empty Home view; else /home/. This fires on every full-page load of "/", not
     #     just the first: the guard script only runs on a real document load, and
     #     Cinny's in-app navigation to Home is a client-side history push that
     #     does NOT re-execute this script. So there is no "user deliberately went
@@ -357,14 +357,24 @@ PYEOF
     # Caddy before the SPA, so redirecting to /_openhost/community/login cannot
     # loop back through here. Idempotent (only injects once).
     #
-    # "Has a session" means ALL of the keys Cinny needs to initialise a session
-    # are present: the access token, the device id, and the homeserver base URL.
-    # A partial set (e.g. a token left behind but no device/hs after a partial
-    # clear or a Cinny storage-schema change) can't boot Cinny and would dead-end
-    # on its own login screen, so we treat that as "no session" and route through
-    # SSO, which repopulates all of them.
+    # "Has a session" follows Cinny v5's storage: an entry in the "client-sessions"
+    # array (base URL, user id, device id, access token) for the active account,
+    # whose user id is the JSON string in "last-active-userId". Without an active
+    # account Cinny shows its account chooser, so the guard picks one:
+    #   * a complete Cinny v4 session (the cinny_access_token/_device_id/_user_id/
+    #     _hs_base_url keys that v4 and our old SSO bootstrap wrote): Cinny migrates
+    #     it into client-sessions on boot, keeping the device and its keys, but
+    #     doesn't make it active, so existing sessions survive the v4 -> v5 update;
+    #   * else any complete stored session (eg the owner's, after signing out of a
+    #     second account).
+    # A partial or corrupt session can't boot Cinny and would dead-end on its own
+    # login screen, so it counts as "no session" and goes through SSO, which
+    # writes a complete one.
+    #
+    # Cinny v5's "/" is always its account chooser (v4 redirected it to /home/),
+    # so a load of "/" always moves on: to the community space, or to /home/.
     if [ -f "$WEBROOT/index.html" ] && ! grep -q "openhost-firstrun-guard" "$WEBROOT/index.html"; then
-        GUARD='<script id="openhost-firstrun-guard">(function(){var ls=window.localStorage;if(!ls.getItem("cinny_access_token")||!ls.getItem("cinny_device_id")||!ls.getItem("cinny_hs_base_url")){location.replace("/_openhost/community/login");return;}if(location.pathname!=="/")return;var x=new XMLHttpRequest();x.open("GET","/_openhost/community/landing",false);try{x.send(null);if(x.status===200){var p=JSON.parse(x.responseText).path;if(p&&p!=="/"){location.replace(p);}}}catch(e){}})();</script>'
+        GUARD='<script id="openhost-firstrun-guard">(function(){var ls=window.localStorage;function j(k){try{return JSON.parse(ls.getItem(k));}catch(e){return null;}}function ok(s){return !!(s&&s.userId&&s.accessToken&&s.deviceId&&s.baseUrl);}var list=j("client-sessions");if(!Array.isArray(list))list=[];var uid=j("last-active-userId");var has=false;for(var i=0;i<list.length;i++){if(ok(list[i])&&list[i].userId===uid)has=true;}if(!has){var lu=ls.getItem("cinny_user_id");if(lu&&ls.getItem("cinny_access_token")&&ls.getItem("cinny_device_id")&&ls.getItem("cinny_hs_base_url")){uid=lu;has=true;}else{for(var k=0;k<list.length;k++){if(ok(list[k])){uid=list[k].userId;has=true;break;}}}if(has)ls.setItem("last-active-userId",JSON.stringify(uid));}if(!has){location.replace("/_openhost/community/login");return;}if(location.pathname!=="/")return;var p="/home/";var x=new XMLHttpRequest();x.open("GET","/_openhost/community/landing",false);try{x.send(null);if(x.status===200){var q=JSON.parse(x.responseText).path;if(q&&q!=="/")p=q;}}catch(e){}location.replace(p);})();</script>'
         # Insert right after <head> so it runs before Cinny boots.
         python3 - "$WEBROOT/index.html" "$GUARD" <<'PYEOF'
 import sys
