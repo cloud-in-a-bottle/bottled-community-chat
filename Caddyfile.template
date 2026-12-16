@@ -29,7 +29,7 @@
 	# Matrix /sync long-poll cap.
 	#
 	# Matrix clients keep their session alive by long-polling
-	# GET /_matrix/client/*/sync?timeout=<ms> (matrix-js-sdk/Cinny default 30000).
+	# GET /_matrix/client/*/sync?timeout=<ms> (Cinny default 30000).
 	# Synapse holds that request open for the requested duration. The OpenHost
 	# router proxies app requests with a ~30s read timeout, so a sync that holds
 	# the full ~30s is cut off and the client gets 504 "App timed out", which it

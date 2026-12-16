@@ -1032,12 +1032,46 @@ SSO_BOOTSTRAP_TEMPLATE = """<!DOCTYPE html>
   // community instead of the empty Home view; otherwise it's the app root.
   var landingPath = {{ landing_path|tojson }};
 
+  function go() { window.location.replace(landingPath || "/"); }
+
+  // Hand the session to Cinny (v5): an entry in the "client-sessions" array,
+  // made the active account via "last-active-userId" (a JSON string).
+  var existing = null;
   try {
-    localStorage.setItem("cinny_access_token", token);
-    localStorage.setItem("cinny_device_id", deviceId);
-    localStorage.setItem("cinny_user_id", userId);
-    localStorage.setItem("cinny_hs_base_url", hsBase);
+    var sessions = null;
+    try { sessions = JSON.parse(localStorage.getItem("client-sessions")); } catch (e) {}
+    if (!Array.isArray(sessions)) sessions = [];
+    for (var i = 0; i < sessions.length; i++) {
+      var s = sessions[i];
+      if (s && s.userId === userId && s.accessToken && s.deviceId && s.baseUrl) existing = s;
+    }
+    if (!existing) {
+      sessions = sessions.filter(function (s) { return !(s && s.userId === userId); });
+      sessions.push({ baseUrl: hsBase, userId: userId, deviceId: deviceId, accessToken: token });
+      localStorage.setItem("client-sessions", JSON.stringify(sessions));
+    }
+    localStorage.setItem("last-active-userId", JSON.stringify(userId));
+    // A leftover Cinny v4 session would be migrated into client-sessions as a
+    // second copy of this account.
+    ["cinny_access_token", "cinny_device_id", "cinny_user_id", "cinny_hs_base_url"].forEach(
+      function (k) { localStorage.removeItem(k); }
+    );
   } catch (e) {}
+
+  if (existing) {
+    // The browser already has a session for the owner (eg onboarding sent an
+    // already signed-in owner here). Keep it: its device owns the browser's
+    // encryption keys, which Cinny stores per account, not per device. Like
+    // Cinny's own login, sign out the session just minted instead of leaving an
+    // unused device behind. If the kept session is stale, Cinny signs it out on
+    // its first sync and reloads, and the guard sends the owner back here.
+    fetch(hsBase + "/_matrix/client/v3/logout", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: "{}"
+    }).then(go, go);
+    return;
+  }
 
   // The access token/device was just minted server-side. Loading the client
   // immediately can race that write becoming usable (the client would then show
@@ -1046,7 +1080,6 @@ SSO_BOOTSTRAP_TEMPLATE = """<!DOCTYPE html>
   // for a few seconds; fall back to loading anyway so we never get stuck here.
   var attempts = 0;
   var maxAttempts = 20;   // ~10s at 500ms
-  function go() { window.location.replace(landingPath || "/"); }
   function check() {
     attempts++;
     fetch(hsBase + "/_matrix/client/v3/account/whoami", {

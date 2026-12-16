@@ -51,7 +51,7 @@ Implementation notes:
   `localhost:8008` (bypassing the router/zone-auth): it registers a one-time
   admin service account via Synapse's registration shared secret and performs a
   normal `m.login.password` as the owner to obtain a real `device_id` + access
-  token (matrix-js-sdk/Cinny require a real `device_id`).
+  token (Cinny requires a real `device_id`).
 - To sign in as the owner, SSO reuses the owner's **stored password** rather than
   rotating it. This is the app-generated random password set at onboarding (which
   the owner never sees), or — once the owner sets a password on the admin settings
@@ -70,8 +70,12 @@ Implementation notes:
   password is stored by the app (for SSO); see above. Setting a password on the
   admin settings page updates both Synapse and the stored SSO password, so the
   new password works from third-party clients while SSO auto-login keeps working.
-- The client is handed the owner session by a small bootstrap page that seeds
-  Cinny's localStorage session keys and redirects into the app.
+- The client is handed the owner session by a small bootstrap page that writes
+  it to Cinny's localStorage (`client-sessions`, made the active account with
+  `last-active-userId`) and redirects into the app. A first-run guard in Cinny's
+  `index.html` sends the browser through that page whenever it has no usable
+  session; it also keeps a session from Cinny v4 (the `cinny_*` keys, which Cinny
+  v5 migrates on boot) by making it the active account.
 - The Caddy routing and web client config are rendered by `start.sh` on boot.
 
 ## How it works
@@ -217,6 +221,6 @@ To change federation or registration settings, use the admin UI. Direct edits to
 
 ## Sync long-poll cap
 
-Matrix clients keep their session alive by long-polling `GET /_matrix/client/*/sync?timeout=<ms>` (matrix-js-sdk/Cinny default 30000ms). Synapse holds that request open for the requested duration. The OpenHost router proxies app requests with a ~30s read timeout, so a sync that holds the full ~30s is cut off and the client receives `504 App timed out`, which it surfaces as an intermittent disconnection.
+Matrix clients keep their session alive by long-polling `GET /_matrix/client/*/sync?timeout=<ms>` (Cinny's default is 30000ms). Synapse holds that request open for the requested duration. The OpenHost router proxies app requests with a ~30s read timeout, so a sync that holds the full ~30s is cut off and the client receives `504 App timed out`, which it surfaces as an intermittent disconnection.
 
 To avoid this, the Caddyfile rewrites the client-requested `timeout` on `/sync` requests down to 20000ms (comfortably under the router's ~30s) so Synapse always responds first. Only requests explicitly asking for >= 25000ms are rewritten; smaller values and the initial `timeout=0` sync pass through untouched.
